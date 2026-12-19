@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lead Qualification Agent — Configtap Assignment</title>
+<style>
+  :root{--bg:#f5f7fc;--card:#fff;--text:#17203a;--muted:#5b6b8c;--accent:#2563eb;--border:#dbe3f2;--hot:#dc2626;--warm:#d97706;--cold:#64748b}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);padding:28px 16px}
+  .wrap{max-width:860px;margin:0 auto}
+  h1{font-size:25px;margin-bottom:6px}
+  .sub{color:var(--muted);font-size:14.5px;line-height:1.6;margin-bottom:20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px}
+  .card h2{font-size:15px;margin-bottom:14px}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+  input,select,textarea{width:100%;padding:10px;border:1px solid var(--border);border-radius:9px;font-size:14px;font-family:inherit}
+  button{margin-top:16px;width:100%;background:var(--accent);color:#fff;border:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer}
+  .score{font-size:40px;font-weight:700}
+  .tier{display:inline-block;padding:4px 12px;border-radius:99px;color:#fff;font-size:13px;font-weight:600;margin-left:10px;vertical-align:middle}
+  .tier.hot{background:var(--hot)} .tier.warm{background:var(--warm)} .tier.cold{background:var(--cold)}
+  .reasons{margin:12px 0 0 18px;font-size:13.5px;color:var(--muted);line-height:1.7}
+  .draft{background:#eef2fb;border-radius:10px;padding:13px;font-size:13.5px;line-height:1.65;margin-top:12px;white-space:pre-wrap}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--border)}
+  .empty{color:var(--muted);font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lead Qualification Agent</h1>
+  <p class="sub">An AI agent for small businesses that reads an incoming lead, scores it on need, budget, timeline and fit, assigns a priority tier, and drafts a personalised follow-up message for human approval. Try it with a sample lead below.</p>
+  <div class="grid">
+    <div class="card">
+      <h2>New lead intake</h2>
+      <label>Lead name</label><input id="name" value="Priya Sharma">
+      <label>Business type</label>
+      <select id="biz"><option>Restaurant</option><option>Clinic</option><option>Retail store</option><option>Coaching institute</option><option>Other</option></select>
+      <label>What do they need?</label>
+      <select id="need"><option value="3">Website + online booking</option><option value="2">Social media marketing</option><option value="3">Billing / CRM software</option><option value="1">Just exploring options</option></select>
+      <label>Budget (INR)</label><input id="budget" type="number" value="40000">
+      <label>Timeline</label>
+      <select id="time"><option value="3">Immediately</option><option value="2">Within a month</option><option value="1">Next quarter</option><option value="0">No fixed timeline</option></select>
+      <label>Message from the lead</label>
+      <textarea id="msg" rows="3">We run a restaurant and lose weekend bookings because we reply late. Need a website with online table booking soon.</textarea>
+      <button id="run">Qualify this lead</button>
+    </div>
+    <div class="card">
+      <h2>Agent decision</h2>
+      <div id="result"><p class="empty">Fill the lead details and run the agent. The score, tier, reasoning and a ready-to-send follow-up draft will appear here.</p></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h2>Lead log (agent memory)</h2>
+    <div id="log"><p class="empty">No leads qualified yet in this session.</p></div>
+  </div>
+</div>
+<script>
+  const leads = [];
+  function scoreLead(d){
+    let score = 0; const reasons = [];
+    // Need clarity (0-30)
+    const needScore = d.need * 10; score += needScore;
+    reasons.push('Need clarity: ' + (d.need===3?'specific, buildable requirement':d.need===2?'clear service interest':'vague, still exploring') + ' (+' + needScore + ')');
+    // Budget (0-30)
+    let b = 0;
+    if (d.budget >= 50000) b = 30; else if (d.budget >= 25000) b = 22; else if (d.budget >= 10000) b = 14; else if (d.budget > 0) b = 6;
+    score += b; reasons.push('Budget fit: INR ' + d.budget.toLocaleString('en-IN') + ' (+' + b + ')');
+    // Timeline (0-25)
+    const t = [0,8,17,25][d.time]; score += t;
+    reasons.push('Timeline urgency: ' + ['none stated','next quarter','within a month','immediate'][d.time] + ' (+' + t + ')');
+    // Message intent signals (0-15)
+    const text = d.msg.toLowerCase();
+    let intent = 0;
+    if (/(lose|losing|urgent|soon|asap|problem|need)/.test(text)) intent += 8;
+    if (/(booking|website|software|billing|marketing|orders)/.test(text)) intent += 7;
+    score += intent; reasons.push('Intent signals in message (+' + intent + ')');
+    const tier = score >= 70 ? 'hot' : score >= 45 ? 'warm' : 'cold';
+    return {score, tier, reasons};
+  }
+  function draftMessage(d, r){
+    const first = d.name.split(' ')[0] || 'there';
+    if (r.tier === 'hot') return 'Hi ' + first + ', thanks for reaching out. For your ' + d.biz.toLowerCase() + ', a website with online booking can be live quickly, and it directly fixes the late-reply problem you mentioned. Can we do a 15 minute call tomorrow to finalise the details and pricing?';
+    if (r.tier === 'warm') return 'Hi ' + first + ', thanks for your enquiry. We can help your ' + d.biz.toLowerCase() + ' with this. To suggest the right plan, could you share your expected timeline and budget range? Happy to share examples of similar work.';
+    return 'Hi ' + first + ', thanks for your interest. I am sharing a short overview of what we offer for businesses like yours. Whenever you are ready to move ahead, just reply here and we will take it forward.';
+  }
+  document.getElementById('run').addEventListener('click', () => {
+    const d = {
+      name: document.getElementById('name').value.trim() || 'Lead',
+      biz: document.getElementById('biz').value,
+      need: +document.getElementById('need').value,
+      budget: +document.getElementById('budget').value || 0,
+      time: +document.getElementById('time').value,
+      msg: document.getElementById('msg').value
+    };
+    const r = scoreLead(d);
+    document.getElementById('result').innerHTML =
+      '<span class="score">' + r.score + '/100</span><span class="tier ' + r.tier + '">' + r.tier.toUpperCase() + ' lead</span>' +
+      '<ul class="reasons">' + r.reasons.map(x => '<li>' + x + '</li>').join('') + '</ul>' +
+      '<div class="draft"><strong>Follow-up draft (needs human approval before sending):</strong>\n' + draftMessage(d, r) + '</div>';
+    leads.unshift({name:d.name, biz:d.biz, score:r.score, tier:r.tier});
+    document.getElementById('log').innerHTML = '<table><tr><th>Lead</th><th>Business</th><th>Score</th><th>Tier</th></tr>' +
+      leads.map(l => '<tr><td>' + l.name + '</td><td>' + l.biz + '</td><td>' + l.score + '</td><td>' + l.tier + '</td></tr>').join('') + '</table>';
+  });
+</script>
+</body>
+</html>
